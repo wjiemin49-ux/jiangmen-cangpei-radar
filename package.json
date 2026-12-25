@@ -1,0 +1,8 @@
+{
+  "name": "d1-isolated",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "papaparse": "5.7.2"
+  }
+}

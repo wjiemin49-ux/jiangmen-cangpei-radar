@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>商机雷达 · 江门仓配采购线索</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Ccircle cx='17' cy='17' r='16' fill='%230b1a2c'/%3E%3Ccircle cx='17' cy='17' r='9.5' fill='none' stroke='%233f6f9a'/%3E%3Ccircle cx='17' cy='17' r='4' fill='%2337d39a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="tabler.min.css">
+<link rel="stylesheet" href="app.css">
+
+<body><aside id="side">
+<div class="logoD"><b>◉</b><div>商机雷达<small>江门仓配销售组</small></div></div>
+<label>线索工作台</label><nav id="sideNav"></nav>
+<label>来源与日报</label>
+<button id="external"><span class="sideItem"><span class="sideName">公开采购</span><span class="sideDesc">三路国内公告自动同步</span></span></button>
+<button id="openBriefs" type="button"><span class="sideItem"><span class="sideName">每日简报</span><span class="sideDesc">谁要什么一眼看懂</span></span><span id="briefBadge" hidden>0</span></button>
+<label>记录工具</label>
+<button data-go="timeline"><span class="sideItem"><span class="sideName">消息记录</span><span class="sideDesc">往来原文可搜索</span></span></button>
+<button data-go="rows"><span class="sideItem"><span class="sideName">跟进表格</span><span class="sideDesc">结果、导出、提醒</span></span></button>
+<button data-go="tools"><span class="sideItem"><span class="sideName">补录导入</span><span class="sideDesc">导入CSV、粘贴补录</span></span></button>
+<label>接入设置</label>
+<button id="openKey"><span class="sideItem"><span class="sideName">AI密钥</span><span class="sideDesc" id="keyStatusText">未填 · AI复核停用</span></span></button>
+<button id="team"><span class="sideItem"><span class="sideName">团队登录</span><span class="sideDesc">多人认领交接演示</span></span></button>
+<div class="bottomD"><span id="online">本机运行</span><small>公开公告 · 合成演示</small></div></aside>
+<dialog id="sourcePanel"><header><h2 id="sourceTitle">公开采购</h2><button id="dismiss" autofocus>×　关闭</button></header><div class="scrollBody"><div id="teamBody" hidden><h3>团队登录</h3><p>独立演示库，供多人认领和交接测试。提醒暂未打通。</p><label>选择演示身份 <select id="role"><option value="demo-sales-a">销售 A</option><option value="demo-sales-b">销售 B</option><option value="demo-supervisor">主管</option><option value="demo-admin">管理员</option><option value="demo-table">表格员</option></select></label><p id="account"></p><button class="btn" id="copyPw">复制临时口令</button><p><a id="loginUrl" target="_blank" rel="noreferrer">打开团队登录页 ↗</a></p></div>
+<div id="sources"><p>公开公告进入同一批线索并按统一规则判断；免费同步不调用 DeepSeek，付费复核需手动确认。欧洲 TED 与英国 Find a Tender 为开发期离线快照，仅作标题浏览并核对原公告。</p>
+<details open><summary>国内采购（联网）</summary><button id="pullCN" class="btn btn-sm">刷新公告列表（免费）</button> <button id="syncCNFree" class="btn btn-sm btn-primary">免费同步详情并入池</button> <button id="batchCN" class="btn btn-sm">付费筛选复核入池</button><p class="small muted" style="margin:8px 0 4px;color:#586d89">免费同步只联网读取官方网页并用本机规则筛选加入工作台，不调用 DeepSeek；付费复核需手动确认，保留原文引用校验。中盐为单条指定公告详情页，中央/地方采购为列表分页。</p><p id="cnStatus" role="status"></p><div id="cnList"></div></details><details><summary>欧洲 · TED（离线快照）</summary><p class="small muted" style="margin:8px 0 4px;color:#586d89">开发期离线快照，运行时不联网刷新；点击标题跳原公告核对。</p><div id="tedList"></div></details>
+<details><summary>英国 · Find a Tender（离线快照）</summary><p class="small muted" style="margin:8px 0 4px;color:#586d89">开发期离线快照，运行时不联网刷新；标题关键词仅供筛查。</p><div id="feedInfo"></div><p><a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noreferrer">Open Government Licence v3.0</a></p></details></div></div></dialog>
+<dialog id="briefPanel" aria-labelledby="briefTitle"><header><h2 id="briefTitle">每日简报与收件箱</h2><button id="dismissBrief" type="button" class="backDesk">×　关闭</button></header><div class="scrollBody" id="briefBody"></div></dialog>
+<dialog id="keyPanel" aria-labelledby="keyTitle"><header><h2 id="keyTitle">AI 复核密钥</h2><button id="dismissKey" type="button" class="backDesk">×　关闭</button></header><div class="scrollBody">
+  <p>填一次 DeepSeek 密钥，就能用「AI 复查」：自动核对这条是不是真采购、原文依据是哪句。</p>
+  <label>DeepSeek 密钥<input type="password" id="keyInput" placeholder="sk-…（只存本机，不上传）" autocomplete="off" spellcheck="false"></label>
+  <p class="small muted">密钥只写进本机 runtime 目录，不进打包包、不外发到云端；保存后才能启用 AI 复核。</p>
+  <p id="keyStatus" role="status"></p>
+  <div class="keyActions"><button class="btn btn-primary" id="saveKey" type="button">保存密钥</button><button class="btn" id="testKey" type="button">测试连接</button><button class="btn" id="clearKey" type="button">移除密钥</button></div>
+  <p id="keyMsg" role="alert"></p>
+</div></dialog>
+<div id="workspace">
+<main class="shell"><label class="finder"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg><input type="search" id="finder" placeholder="搜索全部线索" aria-label="搜索全部线索"><kbd>/</kbd></label>
+  <div id="error" role="alert"></div><div id="feedback" role="status"></div><div id="desk"></div><dialog id="drawer" aria-labelledby="drawerTitle">
+<header><h2 id="drawerTitle"></h2><button id="closePanel" aria-label="关闭面板" autofocus>×　关闭</button></header>
+<div id="errorCopy" role="alert"></div><div id="pane"></div>
+<div id="library" hidden>
+<section id="play"><h3>演示回放</h3><div id="meter"></div><div id="playActions"></div><div id="latest"></div><details><summary>粘贴一条新消息（手动补录）</summary><div class="pasteBox"><label>原号（留空自动生成，前导零保留）<input id="pasteId" placeholder="如 007"></label><label>消息原文（10–600 字）<textarea id="pasteText" rows="3" placeholder="粘贴一条物流询价原文，例如：江门一家工厂想把每天180单小家电发到佛山，3.5元一单含上门取件，报价截止到明天下午3点，请确认能否安排。"></textarea></label><label class="pasteCheck"><input type="checkbox" id="pasteMock"> 标记为演示数据（不勾选为真实补录）</label><button id="pasteSend" type="button" class="btn btn-primary">立即录入并判断</button><p class="note small muted">不预填结论，录入后与 CSV、回放走同一套规则评分；同原号再录自动生成新版本并留操作记录。</p></div></details><details><summary>切换样本或导入 CSV</summary><div id="samples"></div><p>切换会清空演示批次，保留公开项目。</p><div id="importFile"></div></details><details><summary>本批统计</summary><div id="stats"></div></details></section>
+<section id="history"><input id="findHistory" type="search" aria-label="搜索消息" placeholder="搜索原号或消息内容"><div id="logRows"></div></section>
+<section id="ledger"><nav id="ledgerTabs"><button data-view="rows">跟进结果</button><button data-view="audit">操作记录</button><button data-view="notices">到期提醒</button></nav><button type="button" class="btn btn-sm" id="exportRows" hidden>导出跟进表 CSV</button><div id="recordsHere"></div></section>
+<section id="detail"><div id="aiHere"></div><section id="modelState" hidden></section><div id="historyHere"></div><div id="cardHere"></div><details><summary>评分标准</summary><div id="standardHere"></div></details></section><div class="panel controlbar">
+    <div class="seg" role="group" aria-label="选择样本">
+      <button id="day">晨间样本</button><button id="A" type="button">甲组回放</button>
+      <button id="B" type="button">乙组回放</button>
+    </div>
+    <label class="btn btn-ghost">导入数据<input type="file" accept=".csv" id="csv" hidden></label>
+    <button class="btn btn-primary" id="next" type="button">下一条</button>
+    <button class="btn" id="finish" type="button">处理全部</button>
+    <div class="progress-wrap">
+      <span id="progress"></span>
+      <span class="progress-bar" aria-hidden="true"><i id="bar"></i></span>
+    </div>
+  </div>
+
+  
+  <div id="incomplete" class="holdbar" role="alert" hidden></div>
+
+  <section class="panel hero" aria-label="消息详情">
+    <div class="hero-top">
+      <span class="label">消息详情</span>
+      <span id="tags" class="chips"></span>
+    </div>
+    <div id="text"></div>
+    <div class="panel-b" style="border-top:1px solid var(--line-soft)">
+      <div class="ai-head">
+        <span class="label">AI 复核</span>
+        <span id="model"></span>
+      </div>
+      <div id="quotes"></div>
+      <button class="btn btn-sm" id="ai" type="button" hidden>AI 复核</button>
+    </div>
+  </section>
+
+  <div class="kpis" id="kpis" aria-label="本批结果"></div>
+
+  <div class="workbench">
+    <div class="rail rail-left">
+      <section class="panel" aria-label="消息记录">
+        <h2 class="panel-h">消息记录<span class="count" id="tl-count"></span></h2>
+        <div class="timeline" id="timeline"></div>
+      </section>
+      <section class="panel" aria-label="评分口径">
+        <h2 class="panel-h">评分标准<span class="count">满分 100</span></h2>
+        <ul class="rubric-list">
+          <li><span class="n">采购意向</span><span class="d">明确求报价 30 分；征集付费方案 20 分</span><span class="c">30</span></li>
+          <li><span class="n">需求清楚</span><span class="d">交付物 10 分；数量周期 10 分；验收 5 分</span><span class="c">25</span></li>
+          <li><span class="n">接单匹配</span><span class="d">整包可接 20 分；允许拆包 10 分</span><span class="c">20</span></li>
+          <li><span class="n">时间宽裕</span><span class="d">按班次估算剩余工时</span><span class="c">15</span></li>
+          <li><span class="n">预算清楚</span><span class="d">单价可比 10 分；仅说明有偿 5 分</span><span class="c">10</span></li>
+        </ul>
+        <p class="rubric-note">
+          <b>80 分以上</b>交给人工判断；<b>60–79 分</b>先补信息；<b>60 分以下</b>暂缓。<br>
+          地区、容量、最低价、时限、服务范围或授权有一项不符，就不派单也不给分。<br>
+          已撤回的线索不打分，后续消息也不会恢复。
+        </p>
+      </section>
+    </div>
+
+    <div class="center">
+      <div id="sales"></div>
+    </div>
+
+    <div class="rail">
+      <section class="panel" aria-label="收件箱">
+        <h2 class="panel-h">收件箱<span class="count" id="nt-count"></span></h2>
+        <div class="feed" id="notices"></div>
+      </section>
+      <section class="panel" aria-label="模拟表格副本">
+        <h2 class="panel-h">跟进结果（演示数据）<span class="count" id="rw-count"></span></h2>
+        <div class="feed" id="rows"></div>
+      </section>
+      <section class="panel" aria-label="操作记录">
+        <h2 class="panel-h">操作记录<span class="count" id="au-count"></span></h2>
+        <div class="feed" id="audit"></div>
+      </section>
+    </div>
+  </div>
+
+  </div></dialog><p class="foot">本机演示 · 本批记录保存在本机，不会联系客户或自动报价。</p>
+</main></div>
+<script type="module" src="ui.mjs"></script>
+</html>
+
+
