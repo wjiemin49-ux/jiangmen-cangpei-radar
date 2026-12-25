@@ -9,7 +9,7 @@ const digest = x => createHash('sha256').update(JSON.stringify(x)).digest('hex')
 const code = e => digest([e.source, e.id, e.version, e.text])
 
 // 固定在线来源顺序与 slot：中盐=0、中央采购=1、地方采购=2、广东采购=3、江门采购=4，其余新增栏目兜底 slot=2。
-const order = ['中盐', '中央采购', '地方采购', '广东采购', '江门采购', '中央磋商', '地方磋商', '中央询价', '地方询价']
+const order = ['中盐', '中央采购', '地方采购', '广东采购', '江门采购', '中央磋商', '地方磋商', '中央询价', '地方询价', '中央成交', '地方成交', '中央中标', '地方中标', '江门商务', '江门司法', '江门农业', '江门教育']
 const urls = order.map(n => sources[n].url)
 const sourceNames = [...order]
 // slot 只按来源名映射；未登记来源兜底 2。
