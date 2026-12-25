@@ -368,6 +368,12 @@ function save(s, digest) {
   state = s
 }
 function batch(label, text) {
+  // 内置合成样本的到达日期永远对齐"今天"，避免首次打开/复位后「今日线索」因种子过期而空白。
+  // 只替换演示种子的固定日期串，不影响真实公告时间与相对日期生成的评委数据。
+  const now = new Date()
+  const pad = n => String(n).padStart(2, '0')
+  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+  text = String(text).replaceAll('2026-12-24', today)
   const events = parse(text)
   if (!events.length) throw Error('批次为空')
   if (events.length > 250) throw Error('本机试用仅支持每批250条')
