@@ -29,7 +29,11 @@ if(!$url){
  New-Item -ItemType Directory -Force -Path runtime,inbox,logs|Out-Null
  $keyFile=Join-Path $HOME 'Desktop\黑客松deepseekAPI.txt'
  $nodeArgs=@('--permission','--allow-fs-read=.',"--allow-fs-write=runtime",'--allow-net')
- if(Test-Path -LiteralPath $keyFile){$nodeArgs+=("--allow-fs-read="+$keyFile)}
+ if($env:RADAR_DEEPSEEK_KEY_FILE){$keyFile=$env:RADAR_DEEPSEEK_KEY_FILE}
+ if(Test-Path -LiteralPath $keyFile -PathType Leaf){
+  $keyFile=(Get-Item -LiteralPath $keyFile).FullName
+  $nodeArgs+=('"--allow-fs-read='+$keyFile+'"')
+ }
  $nodeArgs+='server.mjs'
  Start-Process -FilePath $nodeBin -WorkingDirectory $PSScriptRoot -ArgumentList $nodeArgs -WindowStyle Hidden -RedirectStandardError (Join-Path $PSScriptRoot 'logs/server.err') -RedirectStandardOutput (Join-Path $PSScriptRoot 'logs/server.log')
  for($i=0;$i -lt 40 -and !$url;$i++){

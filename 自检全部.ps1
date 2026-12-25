@@ -44,7 +44,7 @@ foreach ($s in $scripts) {
   $head = "`n=== $s ==="
   Write-Output $head
   $head | Add-Content -LiteralPath $logFile -Encoding utf8
-  & $nodeBin @perm $s 2>&1 | Tee-Object -FilePath $logFile -Append
+  & $nodeBin @perm $s 2>&1 | ForEach-Object { Write-Output $_; $_ | Add-Content -LiteralPath $logFile -Encoding utf8 }
   if ($LASTEXITCODE -ne 0) { $failed += $s }
 }
 $tail = "`n=== 汇总：运行 $($scripts.Count) 套脚本，失败 $($failed.Count) 套 $(if($failed.Count){'：'+($failed -join ', ')}) ==="

@@ -1023,3 +1023,8 @@ dialog#drawer,dialog#sourcePanel{width:min(570px,100%);max-width:100%} .backDesk
   background: var(--remind-yellow-bg);
   color: var(--remind-yellow);
 }
+
+.sourceStatusRow{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;font-size:13px;padding:3px 0}
+.sourceStatus .sourceNote,.sourceStatus summary{color:#526278;font-size:13px}
+.sourceStatus details{margin:8px 0 16px}
+.handoff{width:auto;min-width:105px}

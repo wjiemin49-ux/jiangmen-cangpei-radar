@@ -23,10 +23,10 @@ const cleanHtml=(html)=>String(html||'')
   .replace(/\s+/g,' ')
 
 export function extract(row,html){
- const s=cleanHtml(html)
+ const s=cleanHtml(html).replace(/(\d{2}:\d{2}):\d{2}/g,'$1')
  const title=String(row.title||'').trim()
  const type=classify(title)||(noticeKind(title)!=='normal'?'公告变更':'')
- if(!title||!s.includes(title.slice(0,8).replace(/\s/g,'')))return null
+ if(!title||!s.replace(/\s/g,'').includes(title.slice(0,8).replace(/\s/g,'')))return null
 
  // 1) 获取文件/报名/投标截止（兼容表头与“四、获取招标文件”两种版式）
  let docClose=null
@@ -55,18 +55,22 @@ export function extract(row,html){
  if(!bidClose)bidClose=openAt
 
  // 2) 预算与采购需求（去掉“查看”前缀，不碰联系方式段落）
- const budgetMatch=s.match(/预算金额(?:（元）)?[：:\s]*￥?\s*(\d+(?:\.\d+)?)\s*(万元)?/)
+ const budgetMatch=s.match(/预算金额(?:（元）)?[：:\s]*[￥¥]?\s*([\d,，]+(?:\.\d+)?)\s*(万元|元)?/)
  let budgetPhrase=''
- if(budgetMatch){const bu=budgetMatch[2]||(Number(budgetMatch[1])>=1000?'元':'万元');budgetPhrase=`预算金额 ${budgetMatch[1]}${bu}`}
+ if(budgetMatch){
+  const units=budgetMatch[2]||(/￥|¥|（元）/.test(budgetMatch[0])?'元':'')
+  const raw=budgetMatch[1].replace(/[,，]/g,'')
+  if(units&&/^\d+(\.\d+)?$/.test(raw))budgetPhrase='预算金额 '+Number(raw).toLocaleString('en-US',{maximumFractionDigits:6})+units
+ }
  const descRaw=s.match(/采购需求[：:]([\s\S]{6,600}?)(?:合同履行期限|合同履行|二[、.]\s*(?:申请人|供应商)|本项目不划分)/)?.[1]
- const desc=(descRaw||'').replace(/^查看\s*/,'').replace(/\s+/g,'').slice(0,220)
+ const desc=(descRaw||s.match(/采购需求[：:]\s*(采购包.{3,90}?)(?:采购包预算|品目号)/)?.[1]||'').replace(/^查看\s*/,'').replace(/\s+/g,'').slice(0,220)
  const period=s.match(/合同履行期限[：:]([^。]{2,90})/)?.[1]?.slice(0,60)
 
  const parts=[title+'。']
  if(row.region)parts.push(`公告地域：${row.region}（列表页地域标签）。`)
  if(budgetPhrase)parts.push(budgetPhrase+'。')
  if(desc.length>=6)parts.push('采购需求：'+desc+'。')
- if(period)parts.push('合同履行期限：'+period+'。')
+ if(period&&!/电话|@|https?:|联系人|\d{7}/.test(period))parts.push('合同履行期限：'+period+'。')
  const docLabel=docClose?docClose.slice(0,16).replace('T',' '):null
  const bidLabel=bidClose?bidClose.slice(0,16).replace('T',' '):null
  const openLabel=openAt?openAt.slice(0,16).replace('T',' '):null
@@ -84,34 +88,3 @@ export function extract(row,html){
  return {...row,type:type||classify(title),version:1,text,closes:closes||null,docClose,bidClose,openAt,publishedAt,date:date||row.date||'',relevant:!!classify(title),noticeKind:noticeKind(title)}
 }
 
-export async function discover(urls,pull,{pages=4,limit=14,concurrency=4,sources=[]}={}){
- const found=new Map()
- let misses=0
- const slots=urls.slice(1).map((_,k)=>k+1)
- for(let i=0;i<pages;i++){
-  await Promise.all(slots.map(async j=>{
-   try{
-    const u=urls[j]+(i?'index_'+i+'.htm':'')
-    const source=sources[j]
-    for(const x of await pull(u,source)){ if(classify(x.title))found.set(x.url,x) }
-   }catch{misses++}
-  }))
- }
- const items=[]
- const priority=x=>classify(x.title)==='仓储物流'?0:classify(x.title)==='货物配送'?1:2
- const queue=[...found.values()].sort((a,b)=>priority(a)-priority(b)).slice(0,limit)
- let idx=0
- async function worker(){
-  while(idx<queue.length){
-   const row=queue[idx++]
-   try{
-    const r=await fetch(row.url,{redirect:'error',signal:AbortSignal.timeout(8000),headers:{'User-Agent':'Mozilla/5.0'}})
-    if(!r.ok)throw Error('HTTP '+r.status)
-    const x=extract(row,await r.text())
-    if(x)items.push(x);else misses++
-   }catch{misses++}
-  }
- }
- await Promise.all(Array.from({length:Math.min(concurrency,queue.length||1)},worker))
- return {items,misses,found:found.size}
-}

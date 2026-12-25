@@ -1,7 +1,8 @@
 {
-  "at": "2026-12-25T08:59:27.226Z",
-  "passed": 35,
-  "total": 36,
+  "at": "2026-12-25T12:50:33.640Z",
+  "completed": true,
+  "passed": 39,
+  "total": 39,
   "results": [
     {
       "name": "北京时间 08:59:59 不投递日报",
@@ -54,6 +55,16 @@
       "detail": ""
     },
     {
+      "name": "决策对象产出结构化原因码 reasonCode 与升档提示 upgradeHint（非空字符串）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "过期闸口回归锁定：公开采购过期 → reject 且 reasonCode=expired；动作层对 expired 拒认领/退回；非公开源不受拦",
+      "ok": true,
+      "detail": ""
+    },
+    {
       "name": "服务在 --permission 沙箱内启动（仅 runtime 可写，密钥路径故意指向不存在文件）",
       "ok": true,
       "detail": ""
@@ -94,6 +105,11 @@
       "detail": ""
     },
     {
+      "name": "交接保留日期和结果，提醒转交，重复交接被拒绝",
+      "ok": true,
+      "detail": ""
+    },
+    {
       "name": "认领+下次跟进日生成活动提醒；连续 GET state 提醒幂等（不推送、不落库）",
       "ok": true,
       "detail": ""
@@ -120,6 +136,11 @@
     },
     {
       "name": "待核查公开公告可「认领核查」：行记录 claimMode=verify，决策状态保持 verify 不冒充可报价",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "核查任务可退回再认领，原备注保留",
       "ok": true,
       "detail": ""
     },
@@ -174,9 +195,9 @@
       "detail": ""
     },
     {
-      "name": "真实联网免费同步完成",
+      "name": "服务端路径每条决策 reasonCode/upgradeHint 均为非空字符串（含 review/verify/reject/closed）",
       "ok": true,
-      "detail": "收到目录 121，解析正文 6，入池 10，来源异常 2 条"
+      "detail": ""
     }
   ]
 }

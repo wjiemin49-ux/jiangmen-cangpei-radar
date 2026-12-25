@@ -29,7 +29,7 @@ export const ACCESS = {LIVE: 'live', PLACEHOLDER: 'placeholder', STALE: 'stale'}
 
 // filterKind：live.mjs 按来源名取用的列表解析分支（none = 占位/停更，不联网解析）。
 //   salt   = 中盐详情页；ccgp = 中国政府采购网列表；gpcgd = 广东省政府采购中心列表。
-export const FILTER_KIND = {SALT: 'salt', CCGP: 'ccgp', GPCGD: 'gpcgd', NONE: 'none'}
+export const FILTER_KIND = {SALT: 'salt', CCGP: 'ccgp', JM: 'jm', GPCGD: 'gpcgd', NONE: 'none'}
 
 // 单一来源元数据表（label / url / access / note / filterKind 合一，不再另设 portals 清单）。
 export const sources = {
@@ -56,17 +56,17 @@ export const sources = {
   },
   '广东采购': {
     label: '广东采购',
-    url: 'http://gpcgd.gd.gov.cn/bsfw/cgxx/cgxxgg/',
+    url: 'https://gpcgd.gd.gov.cn/bsfw/cgxx/cgxxgg/',
     access: ACCESS.LIVE,
     filterKind: FILTER_KIND.GPCGD,
-    note: '广东省政府采购中心公告栏（gpcgd.gd.gov.cn），专用 h3/post 列表正则解析；实测首屏 20 条，按仓配关键词与广东地市地域过滤。',
+    note: '广东省政府采购中心采购信息公告，按标题筛选仓配服务。',
   },
   '江门采购': {
     label: '江门采购',
-    url: 'http://www.jiangmen.gov.cn/bmpd/jmsczj/zwgk/tzgg/',
-    access: ACCESS.PLACEHOLDER,
-    filterKind: FILTER_KIND.NONE,
-    note: '未定位到稳定的江门采购/公共资源交易静态栏目：政府门户根站为人大常委会公告；ggzy.jiangmen.cn 为登录门户；粤公平 ygp.gdzwfw.gov.cn 为 SPA 未接线；现预留财政局通知公告栏目 URL，暂不联网解析。',
+    url: 'https://www.jiangmen.gov.cn/bmpd/jmsjtysj/zwgk/cgxx/',
+    access: ACCESS.LIVE,
+    filterKind: FILTER_KIND.JM,
+    note: '江门市交通运输局采购信息栏目，按标题筛选仓配服务，不代表全市采购。',
   },
   'ggzy全国平台': {
     label: 'ggzy全国平台',

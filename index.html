@@ -11,7 +11,7 @@
 <div class="logoD"><b>◉</b><div>商机雷达<small>江门仓配销售组</small></div></div>
 <label>线索工作台</label><nav id="sideNav"></nav>
 <label>来源与日报</label>
-<button id="external"><span class="sideItem"><span class="sideName">公开采购</span><span class="sideDesc">三路国内公告自动同步</span></span></button>
+<button id="external"><span class="sideItem"><span class="sideName">公开采购</span><span class="sideDesc">国内公告自动同步</span></span></button>
 <button id="openBriefs" type="button"><span class="sideItem"><span class="sideName">每日简报</span><span class="sideDesc">谁要什么一眼看懂</span></span><span id="briefBadge" hidden>0</span></button>
 <label>记录工具</label>
 <button data-go="timeline"><span class="sideItem"><span class="sideName">消息记录</span><span class="sideDesc">往来原文可搜索</span></span></button>
@@ -23,15 +23,15 @@
 <div class="bottomD"><span id="online">本机运行</span><small>公开公告 · 合成演示</small></div></aside>
 <dialog id="sourcePanel"><header><h2 id="sourceTitle">公开采购</h2><button id="dismiss" autofocus>×　关闭</button></header><div class="scrollBody"><div id="teamBody" hidden><h3>团队登录</h3><p>独立演示库，供多人认领和交接测试。提醒暂未打通。</p><label>选择演示身份 <select id="role"><option value="demo-sales-a">销售 A</option><option value="demo-sales-b">销售 B</option><option value="demo-supervisor">主管</option><option value="demo-admin">管理员</option><option value="demo-table">表格员</option></select></label><p id="account"></p><button class="btn" id="copyPw">复制临时口令</button><p><a id="loginUrl" target="_blank" rel="noreferrer">打开团队登录页 ↗</a></p></div>
 <div id="sources"><p>公开公告进入同一批线索并按统一规则判断；免费同步不调用 DeepSeek，付费复核需手动确认。欧洲 TED 与英国 Find a Tender 为开发期离线快照，仅作标题浏览并核对原公告。</p>
-<details open><summary>国内采购（联网）</summary><button id="pullCN" class="btn btn-sm">刷新公告列表（免费）</button> <button id="syncCNFree" class="btn btn-sm btn-primary">免费同步详情并入池</button> <button id="batchCN" class="btn btn-sm">付费筛选复核入池</button><p class="small muted" style="margin:8px 0 4px;color:#586d89">免费同步只联网读取官方网页并用本机规则筛选加入工作台，不调用 DeepSeek；付费复核需手动确认，保留原文引用校验。中盐为单条指定公告详情页，中央/地方采购为列表分页。</p><p id="cnStatus" role="status"></p><div id="cnList"></div></details><details><summary>欧洲 · TED（离线快照）</summary><p class="small muted" style="margin:8px 0 4px;color:#586d89">开发期离线快照，运行时不联网刷新；点击标题跳原公告核对。</p><div id="tedList"></div></details>
+<details open><summary>国内采购（联网）</summary><button id="pullCN" class="btn btn-sm">刷新公告列表（免费）</button> <button id="syncCNFree" class="btn btn-sm btn-primary">免费同步详情并入池</button> <button id="batchCN" class="btn btn-sm">付费筛选复核入池</button><p class="small muted" style="margin:8px 0 4px;color:#586d89">免费同步只联网读取官方网页并用本机规则筛选加入工作台，不调用 DeepSeek；付费复核需手动确认，保留原文引用校验。中盐为单条指定公告详情页，中央与地方采购读取分页列表，广东省采购中心与江门市交通运输局读取最新一页。</p><p id="cnStatus" role="status"></p><div id="cnList"></div></details><details><summary>欧洲 · TED（离线快照）</summary><p class="small muted" style="margin:8px 0 4px;color:#586d89">开发期离线快照，运行时不联网刷新；点击标题跳原公告核对。</p><div id="tedList"></div></details>
 <details><summary>英国 · Find a Tender（离线快照）</summary><p class="small muted" style="margin:8px 0 4px;color:#586d89">开发期离线快照，运行时不联网刷新；标题关键词仅供筛查。</p><div id="feedInfo"></div><p><a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noreferrer">Open Government Licence v3.0</a></p></details></div></div></dialog>
 <dialog id="briefPanel" aria-labelledby="briefTitle"><header><h2 id="briefTitle">每日简报与收件箱</h2><button id="dismissBrief" type="button" class="backDesk">×　关闭</button></header><div class="scrollBody" id="briefBody"></div></dialog>
 <dialog id="keyPanel" aria-labelledby="keyTitle"><header><h2 id="keyTitle">AI 复核密钥</h2><button id="dismissKey" type="button" class="backDesk">×　关闭</button></header><div class="scrollBody">
   <p>填一次 DeepSeek 密钥，就能用「AI 复查」：自动核对这条是不是真采购、原文依据是哪句。</p>
-  <label>DeepSeek 密钥<input type="password" id="keyInput" placeholder="sk-…（只存本机，不上传）" autocomplete="off" spellcheck="false"></label>
-  <p class="small muted">密钥只写进本机 runtime 目录，不进打包包、不外发到云端；保存后才能启用 AI 复核。</p>
+  <label>DeepSeek 密钥<input type="password" id="keyInput" placeholder="sk-…（保存在本机，仅用于调用 DeepSeek）" autocomplete="off" spellcheck="false"></label>
+  <p class="small muted">页面保存的密钥以明文存放在本机 runtime 目录，打包时排除。检查模型列表仅验证访问，复核按用量计费。</p>
   <p id="keyStatus" role="status"></p>
-  <div class="keyActions"><button class="btn btn-primary" id="saveKey" type="button">保存密钥</button><button class="btn" id="testKey" type="button">测试连接</button><button class="btn" id="clearKey" type="button">移除密钥</button></div>
+  <div class="keyActions"><button class="btn btn-primary" id="saveKey" type="button">保存密钥</button><button class="btn" id="testKey" type="button">检查模型列表</button><button class="btn" id="clearKey" type="button">移除密钥</button></div>
   <p id="keyMsg" role="alert"></p>
 </div></dialog>
 <div id="workspace">

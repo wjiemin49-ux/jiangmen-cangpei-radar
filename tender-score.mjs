@@ -77,7 +77,8 @@ export function assessTender(item, cloud = null, nowMs = Date.now()) {
   const commodityPriceTrap = Boolean(shippingPriceMatch)
   const unitPriceMatch = combined.match(/(\d+(?:\.\d+)?)\s*元\s*(?:\/|每)\s*(?:件|单|票)/u)
   const unitPrice = unitPriceMatch ? Number(unitPriceMatch[1]) : null
-  const budgetTotalMatch = combined.match(/(?:预算|最高控制价|最高限额|限价)[^0-9]{0,10}(\d+(?:\.\d+)?)\s*万元/u)
+  const rawBudget = combined.match(/(?:预算|最高控制价|最高限额|限价)[^0-9]{0,10}(\d+(?:[,，]\d{3})*(?:\.\d+)?)\s*(万元|元)/u)
+  const budgetTotalMatch = rawBudget && [rawBudget[0], String(Number(rawBudget[1].replace(/[,，]/g,''))/(rawBudget[2]==='元'?10000:1))]
 
   const perIssue = text.match(/每期约?\s*(\d+(?:\.\d+)?)\s*万份/u) || text.match(/每期约?\s*(\d+)\s*份/u)
   const servicePlace = item.servicePlace || findServicePlace(title, text)

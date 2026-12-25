@@ -174,6 +174,7 @@ async function launchServer() {
   return {cwd, get url() { return url }, get log() { return log }, start, stop, restart: async () => { await stop(); await start() }}
 }
 
+let completed=false
 const srv = await launchServer()
 let origin = new URL(srv.url).origin
 const getState = async () => (await fetch(srv.url + 'state')).json()
@@ -274,6 +275,14 @@ try {
   await okChange({cmd: 'act', op: {source: '全合成回放', id: 'M01', version: m01.version, action: 'outcome', result: '考虑中', due: todayBj, note: ''}})
   v = await getState()
   assert.ok(v.reminders.some(r => r.id === 'M01' && r.kind === 'followup'), '应有跟进提醒，实际：' + JSON.stringify(v.reminders))
+  const transfer={source:'全合成回放',id:'M01',version:m01.version,action:'handoff',note:'',fromOwner:'销售一组',toOwner:'销售 B'}
+  await okChange({cmd:'act',op:transfer})
+  await badChange({cmd:'act',op:transfer})
+  v=await getState()
+  assert.ok(v.rows.some(x=>x.id==='M01'&&x.owner==='销售 B'&&x.result==='考虑中'&&x.due===todayBj))
+  assert.ok(v.reminders.some(x=>x.id==='M01'&&x.owner==='销售 B'&&x.kind==='followup'))
+  assert.ok(v.audit.some(x=>x.action==='handoff'&&x.id==='M01'&&x.toOwner==='销售 B'))
+  ok('交接保留日期和结果，提醒转交，重复交接被拒绝')
   const remindersOnPage1 = (await getState()).reminders.length
   const remindersOnPage2 = (await getState()).reminders.length
   assert.equal(remindersOnPage1, remindersOnPage2)
@@ -282,6 +291,7 @@ try {
   await okChange({cmd: 'act', op: {source: '全合成回放', id: 'M01', version: m01.version, action: 'outcome', result: '成交', note: ''}})
   v = await getState()
   assert.ok(!v.reminders.some(r => r.id === 'M01'), '成交后提醒应立即清除')
+  await badChange({cmd:'act',op:{...transfer,fromOwner:'销售 B',toOwner:'销售 A'}})
   const closedAuditCount = v.audit.filter(a => a.id === 'M01' && a.action === 'outcome').length
 
   // 结案更正（成交 → 考虑中）需 correct:true，审计留痕，提醒恢复
@@ -340,6 +350,12 @@ try {
   assert.equal(byId(v, '27939447').status, 'verify') // 认领后仍非可报价
   ok('待核查公开公告可「认领核查」：行记录 claimMode=verify，决策状态保持 verify 不冒充可报价')
 
+  const magOp={source:mag.source,id:mag.id,version:mag.version,note:''}
+  await okChange({cmd:'act',op:{...magOp,action:'return'}})
+  assert.equal(rowOf(await getState(),mag).state,'returned')
+  await okChange({cmd:'act',op:{...magOp,action:'claim',claimKind:'verify'}})
+  assert.equal(rowOf(await getState(),mag).note,'核对服务地点')
+  ok('核查任务可退回再认领，原备注保留')
   // 普通合成待核（M06 无时限）不可认领（未开授权口子）
   const m06 = byId(v, 'M06')
   await badChange({cmd: 'act', op: {source: m06.source, id: m06.id, version: m06.version, action: 'claim', note: ''}})
@@ -439,17 +455,23 @@ try {
   ok('服务端路径每条决策 reasonCode/upgradeHint 均为非空字符串（含 review/verify/reject/closed）')
 
   if (LIVE) {
-    section('H. 联网实测：免费同步三路来源与自动入待核池（0 次 DeepSeek）')
+    section('H. 联网实测：免费同步国内来源与自动入待核池（0 次 DeepSeek）')
     const r = await fetch(srv.url + 'briefs', {method: 'POST', headers: {'Content-Type': 'application/json', Origin: origin}, body: JSON.stringify({action: 'syncFree'})})
     assert.equal(r.status, 200)
     const d = await r.json()
     assert.ok(Array.isArray(d.items) && d.items.length > 0)
+    for (const name of ['广东采购','江门采购']){
+      const s=d.view.sourceStatus.sources[name]
+      assert.ok(s.lastSuccessAt && !s.lastError && s.lastCount>0 && Number.isInteger(s.hits),name+' 未取得真实列表')
+      ok(name+' 联网读取成功','读取 '+s.lastCount+' 条，标题命中 '+s.hits+' 条')
+    }
     ok('真实联网免费同步完成', `收到目录 ${d.received}，解析正文 ${d.parsed}，入池 ${d.pooled}，来源异常 ${d.errors.length} 条`)
   }
+  completed=true
 } finally {
   await srv.stop()
   fs.mkdirSync('logs', {recursive: true})
-  fs.writeFileSync('logs/acceptance-report.json', JSON.stringify({at: new Date().toISOString(), passed, total: passed + 1, results}, null, 2))
+  fs.writeFileSync('logs/acceptance-report.json', JSON.stringify({at: new Date().toISOString(), completed, passed, total: results.length, results}, null, 2))
   try { fs.rmSync(rootTmp, {recursive: true, force: true}) } catch {}
 }
 

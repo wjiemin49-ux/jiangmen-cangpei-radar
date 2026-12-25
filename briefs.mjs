@@ -87,7 +87,7 @@ export function generateBriefData(snapshot, {kind = 'daily', day, nowIso, simula
   const rows = snapshot?.rows || []
   const rowFor = d => rows.find(r => r.source === d.source && r.id === d.id)
   const src = snapshot?.sourceStatus
-  const sources = src?.sources ? Object.values(src.sources) : []
+  const sources = src?.sources ? Object.values(src.sources).filter(s=>!s.access || s.access==='live') : []
   const sourcesOk = sources.length > 0 && sources.every(s => s.lastSuccessAt && !s.lastError)
   const inboxOk = !(snapshot?.inboxErrors?.length)
   const complete = sourcesOk && inboxOk
@@ -263,7 +263,7 @@ export function setupBriefs(db) {
           who: r.who, what: r.what, title: r.title, why: r.why,
           score: r.score, refScore: r.ref_score,
           actionTime: r.action_time, timeLabel: r.time_label,
-          owner: r.owner, nextStep: r.next_step, url: r.url, simulated: !!r.simulated,
+          owner: snap.rows?.find(x=>x.source===r.source && String(x.id)===r.id && x.version===r.version)?.owner || r.owner, nextStep: r.next_step, url: r.url, simulated: !!r.simulated,
           read: !!r.read,
           withdrawnNow: Boolean(withdrawnNow || r.bucket === 'withdrawn'),
           currentStatus: cd?.status || (r.bucket === 'withdrawn' ? 'closed' : 'removed'),

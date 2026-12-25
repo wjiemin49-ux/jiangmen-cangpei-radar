@@ -18,7 +18,7 @@ export function reminders(rows, events, now = new Date().toISOString(), decision
  for(const r of rows){
   if(r.state!=='claimed'||closed(r.result)||r.frozen)continue
   const d=decMap.get(JSON.stringify([r.source,r.id]))
-  if(d&&(d.status==='closed'||d.withdrawn||d.frozen))continue
+  if(d&&(d.status==='closed'||d.withdrawn||d.frozen||(d.sourceType==='public'&&d.expired)))continue
   covered.add(JSON.stringify([r.source,r.id]))
   const ev=[...events].reverse().find(x=>x.source===r.source&&x.id===r.id&&x.version===r.version)
    ||[...events].reverse().find(x=>x.source===r.source&&x.id===r.id)
@@ -26,12 +26,12 @@ export function reminders(rows, events, now = new Date().toISOString(), decision
   const ver=d?.version||r.version||1
   if(dl&&Number.isFinite(Date.parse(dl))&&Date.parse(dl)>nowMs){
    const level=levelFor(Date.parse(dl)-nowMs, dl.slice(0,10)===today)
-   if(level)out.push({source:r.source,id:r.id,version:ver,kind:'deadline',dueAt:dl,level})
+   if(level)out.push({source:r.source,id:r.id,owner:r.owner,version:ver,kind:'deadline',dueAt:dl,level})
   }
   if(r.due&&/^\d{4}-\d{2}-\d{2}$/.test(r.due)){
    const dueMs=Date.parse(r.due+'T09:00:00+08:00')
    const level=r.due<=today?'red':levelFor(dueMs-nowMs,false)
-   if(level)out.push({source:r.source,id:r.id,version:ver,kind:'followup',dueAt:r.due+'T09:00:00+08:00',level})
+   if(level)out.push({source:r.source,id:r.id,owner:r.owner,version:ver,kind:'followup',dueAt:r.due+'T09:00:00+08:00',level})
   }
  }
  // 未认领（open）review/verify 线索：只补临近截止 deadline 提醒，不重复已认领/已退回/停办项。

@@ -182,8 +182,8 @@ function renderNotices(notices) {
       const lv = remindLevel(n)
       p.style.background = lv.bg; p.style.border = '1px solid ' + lv.border; p.style.borderRadius = '10px'
       p.append(h('span', 'kd', lv.label))
-      const btn=h('button','btn btn-sm',n.id+' · '+(n.kind==='deadline'?'报价截止 '+n.dueAt.slice(5,16).replace('T',' '):'跟进到期 '+n.dueAt.slice(5,10)))
-      btn.onclick=()=>{drawer.close();sessionStorage.tab=tab='我的跟进';finder.value=sessionStorage.find='';focusId=sessionStorage.selected=JSON.stringify([n.source,n.id]);redraw();deskFocus()}
+      const btn=h('button','btn btn-sm',(n.owner?n.owner+' · ':'')+n.id+' · '+(n.kind==='deadline'?'报价截止 '+n.dueAt.slice(5,16).replace('T',' '):'跟进到期 '+n.dueAt.slice(5,10)))
+      btn.onclick=()=>locateItem(n.source,n.id)
       p.append(btn)
       if (n.level === 'red') notifyReminder(n)
       return p
@@ -258,7 +258,8 @@ function renderAudit(audit) {
 // the per-criterion breakdown. Nothing here creates, hides or reorders an action.
 function fmtBj(iso) {
   if (!iso) return '未知'
-  const s = String(iso)
+  let s = String(iso)
+  if(/(?:Z|[+-]\d\d:\d\d)$/i.test(s)&&Number.isFinite(Date.parse(s)))s=new Date(Date.parse(s)+8*3600e3).toISOString()
   const m = s.match(/^\d{4}-(\d{2})-(\d{2})[T\s](\d{2}:\d{2})/)
   if (m) return `${m[1]}/${m[2]} ${m[3]}`
   const d = s.match(/^\d{4}-(\d{2})-(\d{2})$/)
@@ -540,7 +541,7 @@ const notifiedIds=new Set()
 import {closed,reminder,describeDay,suggestedDay,deadline} from './progress.mjs'
 const drafts=new Map()
 const shortTime=at=>at?new Date(at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}):''
-const actionText=a=>a.action==='outcome'?a.result+(a.due?' · '+a.due+' 再跟进':''):a.action==='note'?'备注 · '+a.text:verbs[a.action]||a.action
+const actionText=a=>a.action==='handoff'?'交接 · '+a.fromOwner+' → '+a.toOwner:a.action==='outcome'?a.result+(a.due?' · '+a.due+' 再跟进':''):a.action==='note'?'备注 · '+a.text:verbs[a.action]||a.action
 const dueLabel=r=>!r?.due?'':r.due<describeDay()?'已逾期':r.due===describeDay()?'今天跟进':r.due.slice(5).replace('-','/')+' 跟进'
 const labelFor=r=>r.state==='claimed'&&r.result?[r.result,dueLabel(r)].filter(Boolean).join(' · '):stateLabel(r.state)
 function historyFor(v,d,r,canEdit,submit){
@@ -716,8 +717,8 @@ function board(v,ds){
  }).sort((a,b)=>(b.d.score||b.d.referenceScore||0)-(a.d.score||a.d.referenceScore||0))
  const buckets=groups.map((_,i)=>items.filter(x=>x.group===i))
  // 刚认领的“今日线索”仍保留在当前列表中并显示“已认领”，避免焦点跳到无关下一条；同时出现在「我的跟进」。过期项不进我的跟进。
- buckets[1]=[...new Map([...items.filter(x=>(x.group===1||x.group===3&&x.claimed)&&!x.exp),...buckets[0].filter(x=>x.claimed&&!closed(x.r?.result))].map(x=>[JSON.stringify([x.d.source,x.d.id]),x])).values()]
- buckets[2]=[...new Map([...buckets[2],...items.filter(x=>x.claimed&&x.r?.claimMode==='verify'&&x.d.status==='verify')].map(x=>[JSON.stringify([x.d.source,x.d.id]),x])).values()]
+ buckets[1]=[...new Map([...items.filter(x=>x.group===1&&!x.exp&&!x.d.frozen),...buckets[0].filter(x=>x.claimed&&!closed(x.r?.result))].map(x=>[JSON.stringify([x.d.source,x.d.id]),x])).values()]
+ buckets[2]=[...new Map([...buckets[2],...items.filter(x=>x.group===1&&x.claimed&&x.r?.claimMode==='verify'&&x.d.status==='verify')].map(x=>[JSON.stringify([x.d.source,x.d.id]),x])).values()]
  buckets[1].sort((a,b)=>(a.r?.due||'9999').localeCompare(b.r?.due||'9999'))
  // 待核查队列按风险加权置顶：时点冲突 > 缺截止时点 > 缺关键项；单纯意向不足权重最低
  const riskMiss=d=>missingItems(d).length
@@ -741,7 +742,7 @@ function board(v,ds){
  const oldScroll=oldQueue?.dataset.tab===tab?[oldQueue.scrollLeft,oldQueue.scrollTop]:[0,0]
  // 搜索时跨全部四个分组匹配；无关键词时只看当前分组
  const inScope=query?items:(buckets[groups.indexOf(tab)]||[])
- const list=inScope.filter(x=>([x.d.id,x.d.title,x.e?.text,x.r?.note,x.r?.result,x.r?.source].join(' ')).toLowerCase().includes(query))
+ const list=inScope.filter(x=>([x.d.id,x.d.title,x.e?.text,x.r?.owner,x.r?.note,x.r?.result,x.r?.source].join(' ')).toLowerCase().includes(query))
  const ref=d=>JSON.stringify([d.source,String(d.id)])
  const selected=list.find(i=>ref(i.d)===focusId)||list.find(i=>i.d.id===focusId)||list[0]
  if(selected&&!query)focusId=sessionStorage.selected=ref(selected.d)
@@ -802,7 +803,7 @@ function board(v,ds){
   const head=h('div','topListHead')
   head.append(h('b','','今日必做短名单'),h('span','topListHint','按排序依据优先展示，红旗项需先处理'))
   card.append(head)
-  if(!all.length){
+  if(!all.length&&list.length){
    card.append(h('p','emptyNext','今日暂无必做清单：认领线索并设置下次跟进后，临近截止会优先排在这里。'))
   }else{
    const topBody=h('div','topListBody')
@@ -834,7 +835,7 @@ function board(v,ds){
    tools.append(back)
    card.append(tools)
   }
-  mast.after(card)
+  if(all.length||list.length)mast.after(card)
  }
  if(query&&!list.length){
   const empty=box(desk,'div','emptyD')
@@ -848,6 +849,13 @@ function board(v,ds){
  }
  if(!selected){
  const msg=box(desk,'div','emptyD')
+ if(tab===groups[0]&&!stop){
+  const next=buckets[1].length?1:buckets[2].length?2:0
+  box(msg,'p','',next===1?'已认领的线索按跟进日期排列。':next===2?'暂时没有可直接报价的线索。先核实服务地点、资质和时限。':'还没有可认领的线索。同步公开公告后，系统会筛选仓配需求。')
+  box(msg,'button','take',next?'查看'+groups[next]+'（'+buckets[next].length+'）':'打开公开采购').onclick=()=>next?show(groups[next]):el('external').click()
+  if(v.pos<v.count)box(msg,'button','linkD','打开演示数据').onclick=()=>openPanel('tools')
+  return
+ }
  box(msg,'p','',v.pos<v.count?'演示数据尚未放完。':stop?'有线索需要确认停办。':'这里暂时没有记录。')
  if(v.pos<v.count)box(msg,'button','take','打开演示数据').onclick=()=>openPanel('tools')
  else if(!stop){
@@ -863,12 +871,12 @@ function board(v,ds){
   const groupName=groups[x.group]
   const qStatus=r?.state==='claimed'?(r.result?labelFor(r):(r.claimMode==='verify'||d.status==='verify'?'核查中（非可报价）':stateLabel('claimed'))):r?.state==='open'&&x.group===0?stateLabel('open'):r?.state==='open'?(d.status==='review'?stateLabel('review'):META[d.status]?.label):stateLabel(r?.state)||META[d.status]?.label||d.status
   const miss=missingItems(d)
-  box(b,'small','', (e?.at&&/^\d{4}-/.test(e.at)?e.at.slice(11,16):'公开')+'　'+d.id+'　·　'+groupName+'　·　'+qStatus)
+  box(b,'small','', (e?.at&&/^\d{4}-/.test(e.at)?e.at.slice(11,16):'公开')+'　'+d.id+'　·　'+[...new Set([groupName,qStatus,r?.state==='claimed'?r.owner:''].filter(Boolean))].join('　·　'))
   box(b,'b','',title(e,d))
-  const urlMeta=[e.type||'公开公告',d.status==='review'?stateLabel('review'):d.status==='verify'?stateLabel('verify'):'已归档',typeof d.score==='number'&&d.status==='review'?d.score+' 分':d.status==='verify'&&d.referenceScore?'参考 '+d.referenceScore+' 分':'不计分'].filter(Boolean)
+  const urlMeta=[e.type||'公开公告',typeof d.score==='number'&&d.status==='review'?d.score+' 分':d.status==='verify'&&d.referenceScore?'参考 '+d.referenceScore+' 分':'不计分'].filter(Boolean)
   const feedMeta=[t.match(/每天\d+单/)?.[0],t.match(/每件上限[\d.]+元/)?.[0],d.status==='review'&&typeof d.score==='number'?d.score+' 分':''].filter(Boolean)
   const meta=e?.url?urlMeta:feedMeta
-  if(d.status==='verify')meta.unshift(stateLabel('verify'))
+  if(d.status==='verify'&&x.claimed)meta.unshift('核查跟进')
   if(x.group===2&&miss.length)meta.push('缺：'+miss.slice(0,3).join('、'))
   if(d.upgradeHint&&!['ok','closed'].includes(d.reasonCode||''))meta.push(d.upgradeHint)
   box(b,'span','',meta.join(e?.url?' · ':'　')||'查看判断依据')
@@ -900,7 +908,7 @@ function board(v,ds){
   box(panel,'div','deadlineTimes',`参考时点：获取文件截止 ${fmtBj(d.docClose)} · 投标/递交截止 ${fmtBj(d.bidClose)} · 开标 ${fmtBj(d.openAt)}`)
  }
  if(d.frozen||d.hasNewer)box(panel,'div','deadlineWarn',`来源原文已更新至第 ${d.catalogVersion||'新'} 版，当前第 ${d.version} 版已冻结；核对并同步新版本前不能认领或计分。`)
- box(panel,'h4','',e?.url?(receipt(e)?'公告摘录 · AI 已复核':'公告摘录 · 本机规则判断'):'需求原文')
+ const evidenceTitle=box(panel,'h4','',e?.url?(receipt(e)?'公告摘录 · AI 已复核':'公告摘录 · 本机规则判断'):'需求原文')
  box(panel,'p','quoteD',t)
  box(panel,'h4','',typeof d.score==='number'?'匹配依据':'判断依据')
  box(panel,'p','',d.reasons?.slice(0,4).join(' · ')||META[d.status]?.why||'展开查看详情')
@@ -968,16 +976,16 @@ function board(v,ds){
   box(act,'span','receipt','✓ 已确认停止跟进（双方回执已闭环）· 已闭环，本人不能自行恢复（需管理员重置）')
  }else if(expired){
   box(act,'span','receipt expiredNote','已截止，不可跟进')
- }else if(d.status==='verify'&&d.allowVerifyClaim&&d.sourceType==='public'&&!d.frozen){
-  const vclaim=box(act,'button','btn '+(claimed||r?.state!=='open'?'settled':'take'),claimed?'✓ 核查已认领（非可报价）':r?.state!=='open'?'当前状态不可认领':'认领核查')
-  vclaim.disabled=claimed||r?.state!=='open'
+ }else if(!claimed&&d.status==='verify'&&d.allowVerifyClaim&&d.sourceType==='public'&&!d.frozen){
+  const vclaim=box(act,'button','btn '+(returned||r?.state==='open'?'take':'settled'),returned?'重新认领核查':r?.state!=='open'?'当前状态不可认领':'认领核查')
+  vclaim.disabled=!returned&&r?.state!=='open'
   vclaim.title='认领核查仅用于跟进补齐缺项，不代表已可报价'
   vclaim.onclick=()=>runAct(vclaim,'claim',{note:r?.note||'',claimKind:'verify'})
   const result=box(act,'select','outcome')
   result.setAttribute('aria-label','跟进结果');result.add(new Option('跟进结果（认领后可用）',''));result.options[0].disabled=true;result.disabled=true
-  box(act,'span','receipt','核查认领 ≠ 可报价；补齐缺项后再正式评')
+  box(act,'span','receipt','仅认领核查，补齐缺项后再评估报价')
  }else if(d.status==='review'||claimed){
-  const claim=box(act,'button','btn '+(claimed||returned?'settled':'take'),done?'✓ 已结案':claimed?(r?.claimMode==='verify'?'✓ 核查已认领（非可报价）':'✓ 已认领'):returned?'重新认领':'认领线索')
+  const claim=box(act,'button','btn '+(claimed||returned?'settled':'take'),done?'✓ 已结案':claimed?(r?.claimMode==='verify'?'✓ 核查已认领':'✓ 已认领'):returned?'重新认领':'认领线索')
   claim.disabled=claimed||d.frozen||(d.sourceType!=='public'&&!findAction('接手'))
   claim.onclick=()=>runAct(claim,'claim',{note:r?.note||''})
   if(claimed){
@@ -997,7 +1005,7 @@ function board(v,ds){
    }
   }
  }
- if(!done&&!expired&&findAction('退回')&&!returned&&!pending&&!stopping&&r?.state!=='stop-confirmed'&&!d.frozen){
+ if(!done&&!expired&&(findAction('退回')||claimed&&r.claimMode==='verify'&&d.allowVerifyClaim)&&!returned&&!pending&&!stopping&&r?.state!=='stop-confirmed'&&!d.frozen){
   const b=box(act,'button','linkD','退回')
   b.onclick=()=>{
    if(!confirm('确认退回 '+d.id+'？'))return
@@ -1011,8 +1019,21 @@ function board(v,ds){
   }
  }
  box(act,'button','linkD moreLink','评分与备注').onclick=()=>{detailKey=JSON.stringify([d.source,d.id]);openPanel('detail')}
- const note=box(panel,'div','receipt',expired?'已截止，不可跟进。':stopping?'条件已变化或来源撤回，请先停止跟进并回执。':pending?'销售已停止跟进，等待负责人确认。':done?'已记录为「'+r.result+'」，已闭环，本人不能自行恢复（需管理员重置），可在其他记录中回查。':returned?'已退回，原备注已保留。':claimed?(r.result?'已保存 · '+r.result:(r?.claimMode==='verify'||d.status==='verify'?'已认领核查，可记录核查备注与结果。':'已加入「我的跟进」。')):'' )
+ const note=box(panel,'div','receipt',expired?'已截止，不可跟进。':stopping?'条件已变化或来源撤回，请先停止跟进并回执。':pending?'销售已停止跟进，等待负责人确认。':done?'已记录为「'+r.result+'」，可在其他记录中查看或更正结果。':returned?'已退回，原备注已保留。':claimed?(r.result?'已保存 · '+r.result:(r?.claimMode==='verify'||d.status==='verify'?'已认领核查，可记录核查备注与结果。':'已加入「我的跟进」。')):'' )
  note.setAttribute('role','status')
+ if(claimed&&!done&&!pending&&!expired&&!stopping&&!d.frozen&&!d.withdrawn){
+  const hand=box(panel,'label','receipt','负责人　')
+  const who=box(hand,'select','outcome handoff')
+  who.setAttribute('aria-label','交接负责人')
+  for(const name of ['销售一组','销售 A','销售 B'])who.add(new Option(name,name))
+  who.value=r.owner
+  who.onchange=async()=>{
+   const toOwner=who.value
+   if(!confirm('将 '+d.id+' 交给'+toOwner+'？跟进日期、结果和备注将保留。')){who.value=r.owner;return}
+   who.disabled=true
+   if(!await submit('handoff',{fromOwner:r.owner,toOwner})){who.value=r.owner;who.disabled=false}
+  }
+ }
  if(d.url){
   const st=h('details','simTools'),sb=h('summary','','演示：模拟官方来源变更 / 撤回（测试冻结与停办链路）')
   const sw=h('div','simToolsBody')
@@ -1034,6 +1055,12 @@ function board(v,ds){
  }
  if(claimed&&r.due&&cutoff&&r.due>cutoff.slice(0,10))box(panel,'small','deadline','跟进日期晚于报价截止日，请核对。')
  if(r?.note)box(panel,'p','memo','备注　'+r.note)
+ if(e?.url){
+  panel.insertBefore(act,evidenceTitle)
+  panel.insertBefore(note,evidenceTitle)
+  const ownerLabel=panel.querySelector('.handoff')?.parentElement
+  if(ownerLabel)panel.insertBefore(ownerLabel,evidenceTitle)
+ }
  if(done||returned)box(note,'button','linkD','查看记录').onclick=()=>{openPanel('detail');const log=el('historyHere').querySelector('details');if(log)log.open=true}
 }
 
@@ -1150,8 +1177,10 @@ async function loadKeyStatus(){
   // 无密钥时禁用「测试连接 / 移除密钥」
   const testBtn=el('testKey'),clearBtn=el('clearKey')
   if(testBtn)testBtn.disabled=!d.set
-  if(clearBtn)clearBtn.disabled=!d.set
+  if(clearBtn)clearBtn.disabled=!d.editable
+  if(d.set&&!d.editable&&st)st.textContent='使用外部密钥文件 '+d.masked+'，保存新密钥后优先使用本机设置。'
   renderReview()
+  if(el('sourcePanel').open&&!el('sources').hidden)loadCN(false)
  }catch{}
 }
 function openKeyPanel(){
@@ -1183,9 +1212,10 @@ el('testKey').onclick=async()=>{
  finally{b.disabled=false}
 }
 el('clearKey').onclick=async()=>{
+ if(!confirm('移除在本页面保存的密钥？如有外部配置，将恢复使用外部密钥文件。'))return
  const b=el('clearKey');b.disabled=true
- try{await requestJSON('key',{clear:true});el('keyInput').value='';el('keyStatus').textContent='密钥已移除 · AI 复核停用';loadKeyStatus()}catch(e){el('keyMsg').textContent=e.message}
- finally{b.disabled=false}
+ try{await requestJSON('key',{clear:true});el('keyInput').value='';el('keyStatus').textContent='已移除页面保存的密钥';await loadKeyStatus()}catch(e){el('keyMsg').textContent=e.message}
+ finally{loadKeyStatus()}
 }
 loadKeyStatus()
 setInterval(()=>{if(!document.hidden&&!el('sourcePanel').open)refreshView().catch(()=>{})},5000)
@@ -1245,7 +1275,9 @@ async function requestJSON(route,body,signal){
 // 复核失败归因：无密钥 / 网络不通 / 模型返回不合法
 function classifyReviewError(err){
  const msg=String(err?.message||err||'')
- if(!keyReady||/401|402|429|密钥|invalid|unauthorized|unauthorised/i.test(msg))return '无密钥：请先在左侧「AI密钥」填入有效 DeepSeek 密钥，再做 AI 复核'
+ if(/402/.test(msg))return '账户余额不足，请核对后再试'
+ if(/429/.test(msg))return '请求过于频繁，请稍后再试'
+ if(!keyReady||/401|invalid|unauthorized|unauthorised/i.test(msg))return '无密钥：请先在左侧「AI密钥」填入有效 DeepSeek 密钥，再做 AI 复核'
  if(/network|fetch|timeout|超时|ENOTFOUND|ECONN|offline|网络|连接/i.test(msg))return '网络不通：检查本机网络后重试；本机规则评分仍可继续参考'
  return '模型返回不合法：未给出有效分类或原文证据，可重试；本机规则评分仍可继续参考'
 }
@@ -1286,7 +1318,7 @@ function reviewBox(root,e,cloud){
   if(pendingAI.has(key)||!confirm('仅发送以下内容给 DeepSeek，按次计费。请确认不含敏感信息。\n\n'+text))return
   pendingAI.add(key);failAI.delete(key);btn.disabled=true;btn.textContent='正在复核…'
   let result
-  try{result=await requestJSON('review',{approve:true,id:e.id,source:e.source,version:e.version,text,url:e.url,revision:latestState.revision},AbortSignal.timeout(15000))}
+  try{result=await requestJSON('review',{approve:true,id:e.id,source:e.source,version:e.version,text,url:e.url,revision:latestState.revision},AbortSignal.timeout(35000))}
   catch(err){failAI.set(key,classifyReviewError(err))}
   finally{pendingAI.delete(key)}
   if(result&&e.url)loadCN(false)
@@ -1300,9 +1332,10 @@ function locateItem(source,id){
  const d=st?.decisions.find(x=>x.source===source&&String(x.id)===sid)
  const r=st?.rows.find(x=>x.source===source&&String(x.id)===sid)
  let target='其他记录'
- if(d&&d.status!=='closed'&&!['returned','seller-stopped','stop-confirmed'].includes(r?.state)){
-  if(d.status==='review')target='今日线索'
+ if(d&&!closed(r?.result)&&!isExpired(d)&&d.status!=='closed'&&!['returned','seller-stopped','stop-confirmed'].includes(r?.state)){
+  if(d.frozen)target='待核查'
   else if(r?.state==='claimed')target='我的跟进'
+  else if(d.status==='review')target='今日线索'
   else if(d.status==='verify')target='待核查'
  }
  if(drawer.open)drawer.close()
@@ -1317,20 +1350,30 @@ function locateItem(source,id){
 }
 
 // 来源接入状态：按 sourceStatus.sources 如实标注 live / placeholder / stale 与说明 note
-function renderSourceStatus(){
+function renderSourceStatus(source=latestState?.sourceStatus){
   const root=el('sources');if(!root)return
   let wrap=root.querySelector('.sourceStatus')
   if(!wrap){wrap=h('div','sourceStatus');root.prepend(wrap)}
   wrap.replaceChildren()
-  const entries=Object.values(latestState?.sourceStatus?.sources||{})
+  const entries=Object.values(source?.sources||{})
   if(!entries.length)return
+  const other=h('details')
+  other.append(h('summary','','未接入与停更渠道'))
   for(const s of entries){
     const meta=accessMeta(s.access)
     const row=h('div','sourceStatusRow')
     row.append(h('span',meta.cls,meta.label),h('b','',s.source||'—'))
-    if(s.note)row.append(h('span','sourceNote',s.note))
-    wrap.append(row)
+    if(s.access==='live'){
+      row.firstChild.textContent=s.lastError?'刷新失败':s.lastSuccessAt?'已读取':'待同步'
+      row.append(h('span','sourceNote',s.lastError||(!s.lastSuccessAt?'尚无同步记录':'上次读取 '+s.lastCount+' 条'+(s.hits==null?'':' · 标题命中 '+s.hits+' 条'))))
+      if(s.note)row.title=s.note
+      wrap.append(row)
+    }else{
+      if(s.note)row.append(h('span','sourceNote',s.note))
+      other.append(row)
+    }
   }
+  wrap.append(other)
 }
 async function loadCN(pull){
  const btn=el('pullCN'),status=el('cnStatus'),list=el('cnList')
@@ -1340,11 +1383,12 @@ async function loadCN(pull){
  try{
   const data=pull==='batch'?await requestJSON('batchReview',{approve:true}):await requestJSON('domestic',pull?{}:null)
   if(pull==='batch')await sync()
+  renderSourceStatus(data.status||(await requestJSON('sourceStatus')).status)
   const rows=data.items.sort((a,b)=>Number(b.linked)-Number(a.linked)||Number(b.rule?.status==='review')-Number(a.rule?.status==='review')||Number(!!b.text)-Number(!!a.text))
-  status.textContent=pull==='batch'?'候选 '+data.found+' 条，解析 '+data.parsed+' 条，调用 '+data.calls+' 次 DeepSeek，加入工作台 '+data.added.length+' 条，失败 '+data.failed.length+' 条。'+(data.errors.length?'部分来源刷新失败':''):(pull?'本次刷新读取 '+data.received+' 条，新增 '+data.added+' 条。':'')+'目录共 '+rows.length+' 条（已加入 '+rows.filter(x=>x.linked).length+' 条）。'+(data.errors?.length?'未能更新：'+data.errors.join('、')+'，保留上次成功结果。':'')
+  status.textContent=pull==='batch'?'候选 '+data.found+' 条，解析 '+data.parsed+' 条，尝试复核 '+data.calls+' 条，成功 '+data.reviewed+' 条，新加入工作台 '+data.added.length+' 条，失败 '+data.failed.length+' 条。'+(data.errors.length?'部分来源刷新失败':''):(pull?'本次刷新读取 '+data.received+' 条，新增 '+data.added+' 条。':'')+'目录共 '+rows.length+' 条（已加入 '+rows.filter(x=>x.linked).length+' 条）。'+(data.errors?.length?'未能更新：'+data.errors.join('、')+'，保留上次成功结果。':'')
   list.replaceChildren()
   const kw=cnFilter.trim().toLowerCase()
-  const shown=rows.filter(x=>!kw||[x.title,x.text].join(' ').toLowerCase().includes(kw))
+  const shown=rows.filter(x=>!kw||[x.source,x.id,x.title,x.text].join(' ').toLowerCase().includes(kw))
   if(cnFilter){
    const chip=h('div','cnFilterChip','筛选：'+cnFilter+'　')
    const clear=h('button','linkD','清除');clear.onclick=()=>{cnFilter='';loadCN(false)}
@@ -1356,18 +1400,17 @@ async function loadCN(pull){
    const clr=h('button','linkD','清除筛选');clr.onclick=()=>{cnFilter='';loadCN(false)};list.append(clr)
   }
   const rest=h('details');rest.append(h('summary','','其他公开公告（'+shown.filter(x=>!x.relevant).length+' 条）'))
-  const stLabel=key=>key==='closed'?'已撤回/终止':stateLabel(key)
+  const stLabel=key=>key==='closed'?'已撤回/终止':STATE_DICT[key]?.label
   for(const x of shown){
    const item=h('div','noticeCN')
    const rl=x.rule||{},p=rl.profile||{}
-   item.append(h('small','',x.source+' · 原号 '+x.id+' · 第 '+(x.version||1)+' 版 · '+(stLabel[rl.status]||'待筛选')+(rl.status==='review'&&typeof rl.score==='number'?' '+rl.score+'分':rl.status==='verify'&&rl.referenceScore?' 参考'+rl.referenceScore+'分':' 不计分')))
-   if(x.access){const am=accessMeta(x.access);item.append(h('span',am.cls,am.label))}
-   if(x.sourceNote)item.append(h('small','sourceNote',x.sourceNote))
+   item.append(h('small','',x.source+' · 原号 '+x.id+' · 第 '+(x.version||1)+' 版 · '+(stLabel(rl.status)||'待筛选')+(rl.status==='review'&&typeof rl.score==='number'?' '+rl.score+'分':rl.status==='verify'&&rl.referenceScore?' 参考'+rl.referenceScore+'分':' 不计分')))
+   if(x.sourceNote)item.title=x.sourceNote
    const pa=h('p','');pa.style.fontWeight='600';pa.style.margin='6px 0 2px'
    const a=h('a','',x.title+' ↗');a.href=x.url;a.target='_blank';a.rel='noreferrer'
    pa.append(a);item.append(pa)
    item.append(h('p','',[p.who?`谁：${p.who}`:'',p.budget?`预算：${p.budget}`:'',shortDl({closes:rl.closes,deadlineType:rl.deadlineKind,profile:p})].filter(Boolean).join(' ｜ ')))
-   if(rl.reasons?.length)item.append(h('small','',rl.reasons.slice(0,2).join('；')))
+   if(rl.reasons?.length)item.append(h('small','',rl.reasons.slice(0,2).map(x=>x.replace(/。$/,'')).join('；')))
    item.append(h('br'),h('small','','官方发布：'+(x.publishedAt?fmtBj(x.publishedAt):'未知')+' · 本机读取：'+(x.capturedAt?fmtBj(x.capturedAt):x.stamp?fmtBj(x.stamp):'未知')+(x.text?' · 正文已读取':' · 正文未读取')+(x.withdrawn?' · 来源已撤回':'')))
    reviewBox(item,x,x.cloud)
    if(x.text){
@@ -1408,18 +1451,18 @@ async function loadCN(pull){
 
 el('pullCN').onclick=()=>loadCN(true)
 el('syncCNFree').onclick=async()=>{
- const b=el('syncCNFree');b.disabled=true;el('cnStatus').textContent='正在免费同步三个来源的详情并按统一规则筛选加入工作台（不调用 DeepSeek）…'
+ const b=el('syncCNFree');b.disabled=true;el('cnStatus').textContent='正在免费同步国内公告详情并按统一规则筛选加入工作台（不调用 DeepSeek）…'
  try{
   const r=await requestJSON('briefs',{action:'syncFree'})
   await sync()
-  el('cnStatus').textContent=`免费同步完成：收到 ${r.received} 条目录、解析 ${r.parsed} 条正文、本次新加入 ${r.pooled} 条到工作台/待核查列表（未调用付费模型）。`+(r.errors?.length?'部分来源异常：'+r.errors.join('；'):'三路来源均正常。')
+  await loadCN(false)
+  el('cnStatus').textContent=`免费同步完成：收到 ${r.received} 条目录、解析 ${r.parsed} 条正文，正文未解析 ${r.misses} 条，本次新加入 ${r.pooled} 条到工作台/待核查列表（未调用付费模型）。`+(r.errors?.length?'部分来源异常：'+r.errors.join('；'):'已启用渠道列表读取完成。')
   paintBriefBadge(r.briefs?.unread||0)
-  loadCN(false)
  }catch(e){el('cnStatus').textContent='免费同步未完成：'+e.message}
  finally{b.disabled=false}
 }
 
-el('batchCN').onclick=()=>{if(confirm('扫描国内公开招标，最多提交 4 条新需求摘要给 DeepSeek，按用量计费。符合条件的项目将加入今日线索，是否继续？'))loadCN('batch')}
+el('batchCN').onclick=()=>{if(!keyReady){el('cnStatus').textContent='请先在左侧 AI 密钥中保存密钥';return}if(confirm('扫描国内公开招标，最多提交 4 条新需求摘要给 DeepSeek，按用量计费。包括已入池且尚未复核的项目。符合条件的新增项目将进入工作台，是否继续？'))loadCN('batch')}
 
 // ── 每日简报与应用内收件箱 ──
 let briefData={batches:[],unread:0},briefOpenIds=new Set()

@@ -1,7 +1,8 @@
 {
-  "at": "2026-12-25T11:55:14.280Z",
-  "passed": 37,
-  "total": 38,
+  "at": "2026-12-25T12:46:32.335Z",
+  "completed": true,
+  "passed": 42,
+  "total": 42,
   "results": [
     {
       "name": "北京时间 08:59:59 不投递日报",
@@ -104,6 +105,11 @@
       "detail": ""
     },
     {
+      "name": "交接保留日期和结果，提醒转交，重复交接被拒绝",
+      "ok": true,
+      "detail": ""
+    },
+    {
       "name": "认领+下次跟进日生成活动提醒；连续 GET state 提醒幂等（不推送、不落库）",
       "ok": true,
       "detail": ""
@@ -130,6 +136,11 @@
     },
     {
       "name": "待核查公开公告可「认领核查」：行记录 claimMode=verify，决策状态保持 verify 不冒充可报价",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "核查任务可退回再认领，原备注保留",
       "ok": true,
       "detail": ""
     },
@@ -187,6 +198,21 @@
       "name": "服务端路径每条决策 reasonCode/upgradeHint 均为非空字符串（含 review/verify/reject/closed）",
       "ok": true,
       "detail": ""
+    },
+    {
+      "name": "广东采购 联网读取成功",
+      "ok": true,
+      "detail": "读取 20 条，标题命中 2 条"
+    },
+    {
+      "name": "江门采购 联网读取成功",
+      "ok": true,
+      "detail": "读取 20 条，标题命中 0 条"
+    },
+    {
+      "name": "真实联网免费同步完成",
+      "ok": true,
+      "detail": "收到目录 121，解析正文 9，入池 7，来源异常 0 条"
     }
   ]
 }

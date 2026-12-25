@@ -270,7 +270,7 @@ function view(s, internal = false) {
     pending: c.pending,
     ai: c.history,
     online: c.online,
-    revision: s.revision,
+    revision: s.revision, sourceStatus: live.getStatus(),
     label: s.label,
     pos: s.pos,
     count: s.events.length,
@@ -345,10 +345,12 @@ function addToPool(s, item, origin = '公告入池（规则评分）') {
 }
 function autoPoolCandidates(catalogItems) {
   const out = []
-  for (const x of catalogItems) {
-    if (!x.text || classify(x.title) !== '仓储物流') continue
+  const local = x => ['广东采购','江门采购'].includes(x.source)
+  const linked = new Set((state.tenders||[]).map(x=>x.url))
+  for (const x of [...catalogItems].sort((a,b)=>Number(local(b))-Number(local(a)))) {
+    if (linked.has(x.url) || !x.text || (!local(x) && classify(x.title) !== '仓储物流') || !classify(x.title) || x.relevant===false) continue
     const d = assessTender(x, live.lookup(x), Date.now())
-    if (d.status === 'review' || d.status === 'verify') out.push(x)
+    if (!d.expired && !d.frozen && (d.status === 'review' || d.status === 'verify' && d.allowVerifyClaim)) out.push(x)
     if (out.length >= 8) break
   }
   return out
@@ -477,7 +479,11 @@ function change(a) {
     if (expiredBlocked && (op.action === 'claim' || op.action === 'outcome')) {
       throw Error(isVerifyClaim ? '该核查线索已过报价截止时间，不能认领核查' : '该线索已过报价截止时间，不能认领或结案')
     }
-    if (op.action === 'outcome' || op.action === 'note') {
+    if (op.action === 'handoff') {
+      if (!exact(row) || !exact(d) || row.state !== 'claimed' || closed(row.result) || pending || expiredBlocked || d.frozen || d.withdrawn || stop || !(d.status==='review'||isVerifyClaim)) throw Error('当前线索不可交接，请刷新后核对')
+      if (op.fromOwner !== row.owner || op.toOwner === row.owner || !['销售一组','销售 A','销售 B'].includes(op.toOwner)) throw Error('负责人已变化或交接对象无效')
+      row.owner = op.toOwner
+    } else if (op.action === 'outcome' || op.action === 'note') {
       const outcomeAllowed = !expiredBlocked && (d.status === 'review' || (row.claimMode === 'verify' && d.sourceType === 'public' && d.allowVerifyClaim))
       const openNoteAllowed = op.action === 'note' && row.state === 'open' && d.status === 'review'
       if (!exact(row) || !exact(d) || !(row.state === 'claimed' || openNoteAllowed) || !outcomeAllowed || pending || d.frozen || v.digest.notices.some(n => n.kind === 'stop' && key(n) === key(op))) throw Error(d.frozen ? '来源有未确认新版本，同步核对前不能保存' : '线索状态已变化，无法保存')
@@ -500,9 +506,15 @@ function change(a) {
       if (exact(row)) row.state = 'stop-confirmed'
     } else if (op.action === 'ack' && !pending && ((stop && buildStopAction(stop)) || (exact(d) && d.status === 'closed' && row.state !== 'stop-confirmed'))) {
       if (exact(row)) { row.state = 'seller-stopped'; row.owner ||= '销售一组' }
+    } else if (op.action==='return' && isVerifyClaim) {
+      if(!exact(row)||!exact(d)||row.state!=='claimed'||row.claimMode!=='verify'||expiredBlocked||pending||stop||closed(row.result))throw Error('当前核查任务不能退回')
+      row.state='returned'
+      delete row.due
+      delete row.result
+      delete row.claimMode
     } else if (op.action === 'claim' && isVerifyClaim) {
-      if (!exact(row) || !exact(d) || d.frozen || row.state !== 'open' || stop || closed(row.result)) throw Error('该核查线索当前不可认领（可能已认领、撤回或冻结）')
-      row.state = 'claimed'; row.owner = row.owner || '销售一组'; row.claimMode = 'verify'
+      if (!exact(row) || !exact(d) || d.frozen || !['open','returned'].includes(row.state) || pending || stop || closed(row.result)) throw Error('该核查线索当前不可认领（可能已认领、撤回或冻结）')
+      row.state = 'claimed'; row.owner = '销售一组'; row.claimMode = 'verify'
       if (op.note) row.note = op.note
     } else {
       if (!exact(row) || !exact(d) || d.frozen || v.digest.notices.some(n => n.kind === 'stop' && key(n) === key(op)) || !buildAction(d, op.action, op.note, stop) || ['seller-stopped', 'stop-confirmed'].includes(row.state)) throw Error(d.frozen ? '线索版本已冻结，请先核对变更' : '请核对当前状态')
@@ -512,7 +524,7 @@ function change(a) {
       else throw Error('该操作已完成')
       if (op.note && op.note !== row.note) row.note = op.note
     }
-    s.audit.push({source: op.source, id: op.id, version: op.version, action: op.action, at, ...(op.action === 'outcome' ? {result: row.result, due: row.due} : {}), ...(op.action === 'note' ? {text: op.note.trim()} : {}), ...(op.claimKind ? {claimKind: op.claimKind} : {})})
+    s.audit.push({source: op.source, id: op.id, version: op.version, action: op.action, at, ...(op.action==="handoff"?{fromOwner:op.fromOwner,toOwner:op.toOwner}:{}), ...(op.action === 'outcome' ? {result: row.result, due: row.due} : {}), ...(op.action === 'note' ? {text: op.note.trim()} : {}), ...(op.claimKind ? {claimKind: op.claimKind} : {})})
   } else throw Error('未知操作')
   if (['reset', 'load'].includes(a.cmd) && state.tenders?.length) {
     s.tenders = state.tenders
@@ -571,23 +583,19 @@ setInterval(checkInbox, 3000).unref()
 
 // ── 付费 DeepSeek 批量复核（保留原手动确认入口，与免费发现分离） ──
 let batchRunning = false, manualSyncRunning = false
-db.exec('CREATE TABLE IF NOT EXISTS attempts(url TEXT,body TEXT,PRIMARY KEY(url,body))')
+
 async function pipeline() {
-  const refreshed = await live.refresh()
-  const scanRes = await live.scan()
-  const valid = new Set(scanRes.items.map(x => x.url))
-  const pooledUrls = new Set((state.tenders || []).map(t => t.url))
-  const pooledKeys = new Set((state.tenders || []).map(t => key(t)))
-  const list = catalog().filter(x => !(pooledUrls.has(x.url) || pooledKeys.has(key(x))) && x.text && classify(x.title) && Date.parse(x.closes || '') > Date.now() && (valid.has(x.url) || x.url.includes('chinasalt')))
-  list.sort((a, b) => rank(a) - rank(b))
-  function rank(x) { return x.type === '仓储物流' ? 0 : x.type === '货物配送' ? 1 : x.source === '地方采购' ? 2 : 3 }
-  const stats = {found: scanRes.found, parsed: scanRes.items.length, misses: scanRes.misses, calls: 0, added: [], failed: [], errors: refreshed.errors}
+  const scanRes = await live.syncFree({pages:2,detailLimit:14})
+  const valid = new Set(scanRes.parsedUrls)
+  const list = catalog().filter(x=>valid.has(x.url) && x.text && !x.withdrawn && x.text.length<=600 && classify(x.title) && Date.parse(x.closes)>Date.now() && !x.cloud && ['review','verify'].includes(x.rule.status))
+  const rank=x=>x.source==='江门采购'?0:x.type==='仓储物流'?1:x.source==='广东采购'?2:3
+  list.sort((a,b)=>rank(a)-rank(b))
+  const stats={found:list.length,parsed:scanRes.parsed,misses:scanRes.misses,calls:0,reviewed:0,added:[],failed:[],errors:scanRes.errors}
   for (const x of list) {
     if (!x.cloud) {
       if (stats.calls >= 4) continue
-      if (!db.prepare('INSERT OR IGNORE INTO attempts VALUES(?,?)').run(x.url, x.text).changes) continue
       stats.calls++
-      try { await live.review(x) } catch { stats.failed.push(x.id); continue }
+      try { await live.review(x);stats.reviewed++ } catch { stats.failed.push(x.id); continue }
     }
     const current = catalog().find(r => r.url === x.url)
     if (!current || current.linked || current.text !== x.text || current.filter !== '可认领核查') continue
@@ -618,7 +626,8 @@ async function runAutoSync(manual = false) {
   try {
     const res = await live.syncFree({pages: 2, detailLimit: manual ? 14 : 10, includeDetails: true})
     const s = structuredClone(state)
-    const candidates = autoPoolCandidates(res.items || live.all())
+    const fresh = new Set(res.parsedUrls)
+    const candidates = autoPoolCandidates(res.items.filter(x=>fresh.has(x.url)))
     let pooled = 0
     for (const x of candidates) if (addToPool(s, x, '免费发现规则入待核')) pooled++
     if (pooled) { syncTenderRows(s); save(s) }
@@ -656,16 +665,15 @@ const server = createServer(async (req, res) => {
     // ── DeepSeek 密钥（管理员在本机填入；只写 runtime，不进包、不外发） ──
     const keyFile = 'runtime/deepseek-key.txt'
     if (route === 'keyStatus' && req.method === 'GET') {
-      let set = false, masked = ''
-      try { const raw = readFileSync(keyFile, 'utf8').trim(); if (/^sk-[\w-]{20,}$/.test(raw)) { set = true; masked = 'sk-…' + raw.slice(-4) } } catch {}
-      return res.end(JSON.stringify({set, masked}))
+      const {key,editable}=live.keyConfig()
+      return res.end(JSON.stringify({set:!!key,editable,masked:key?'sk-…'+key.slice(-4):''}))
     }
     if (route === 'key' && req.method === 'POST' && req.headers.origin === 'http://' + host && req.headers['content-type'] === 'application/json') {
       let body = ''
       req.setEncoding('utf8')
       for await (const part of req) { body += part; if (body.length > 6000) throw Error('内容过长') }
       const a = JSON.parse(body)
-      if (a.clear) { try { unlinkSync(keyFile) } catch {} ; return res.end(JSON.stringify({ok: true, set: false, masked: ''})) }
+      if (a.clear) { if(existsSync(keyFile)) unlinkSync(keyFile); return res.end(JSON.stringify({ok: true, set: false, masked: ''})) }
       const key = String(a.key || '').trim()
       if (!/^sk-[\w-]{20,}$/.test(key)) throw Error('密钥格式不对：应以 sk- 开头、至少 20 位')
       writeFileSync(keyFile, key + '\n')
@@ -676,12 +684,13 @@ const server = createServer(async (req, res) => {
       req.setEncoding('utf8')
       for await (const part of req) { body += part; if (body.length > 6000) throw Error('内容过长') }
       JSON.parse(body)
-      let key = ''
-      try { key = readFileSync(keyFile, 'utf8').trim() } catch {}
+      const {key}=live.keyConfig()
       if (!/^sk-[\w-]{20,}$/.test(key)) throw Error('请先保存密钥再测试')
       try {
-        const r = await fetch('https://api.deepseek.com/chat/completions', {method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000), headers: {Authorization: 'Bearer ' + key, 'Content-Type': 'application/json'}, body: JSON.stringify({model: 'deepseek-flash', thinking: {type: 'disabled'}, max_tokens: 1, temperature: 0, messages: [{role: 'user', content: '回复：连接正常'}]})})
-        if (!r.ok) throw Error('HTTP ' + r.status)
+        const r = await fetch('https://api.deepseek.com/models',{redirect:'error',signal:AbortSignal.timeout(15000),headers:{Authorization:'Bearer '+key}})
+        if (!r.ok) throw Error('HTTP '+r.status)
+        const {data}=await r.json()
+        if(!Array.isArray(data)||!data.some(x=>x.id==='deepseek-flash'))throw Error('模型不可用')
         return res.end(JSON.stringify({ok: true, model: 'deepseek-flash'}))
       } catch (err) { throw Error('测试失败：' + (/^HTTP \d+$/.test(err.message) ? err.message : '密钥无效或网络不通')) }
     }
@@ -710,15 +719,17 @@ const server = createServer(async (req, res) => {
           // 手动触发同步时，把已解析正文的待核规则候选也放入池（上限 10 条，不重复）
           const s = structuredClone(state)
           let extra = 0
-          for (const x of r.items || live.all()) {
-            if (!x.text) continue
+          const fresh = new Set(r.parsedUrls)
+          for (const x of r.items) {
+            if (!fresh.has(x.url)) continue
+            if (!x.text || !classify(x.title) || x.relevant===false) continue
             const d = assessTender(x, live.lookup(x), Date.now())
-            if (d.status === 'review' || (d.status === 'verify' && d.allowVerifyClaim)) {
+            if (!d.expired && !d.frozen && (d.status === 'review' || (d.status === 'verify' && d.allowVerifyClaim))) {
               if (addToPool(s, x, '免费同步入池（规则筛选，未调用付费模型）')) { extra++; if (extra >= 10) break }
             }
           }
           if (extra) { syncTenderRows(s); save(s) }
-          return res.end(JSON.stringify({ok: true, received: r.received, added: r.added, parsed: r.parsed, errors: r.errors, pooled: (r.pooled || 0) + extra, items: catalog(), briefs: briefs.get(briefSnapshot), view: view(state)}))
+          return res.end(JSON.stringify({ok: true, received: r.received, added: r.added, parsed: r.parsed, misses:r.misses, errors: r.errors, pooled: (r.pooled || 0) + extra, items: catalog(), briefs: briefs.get(briefSnapshot), view: view(state)}))
         } finally { manualSyncRunning = false }
       }
       throw Error('未知简报操作')
@@ -735,6 +746,7 @@ const server = createServer(async (req, res) => {
         return res.end(JSON.stringify({item, items: catalog()}))
       }
       if (route === 'batchReview') {
+        if (!live.keyConfig().key) throw Error('请先在 AI 密钥中保存密钥')
         if (a.approve !== true || batchRunning) throw Error('需要确认或上一批仍在运行')
         batchRunning = true
         try { return res.end(JSON.stringify(await pipeline())) } finally { batchRunning = false }
