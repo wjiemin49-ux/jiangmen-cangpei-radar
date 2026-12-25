@@ -1033,3 +1033,6 @@ dialog#drawer,dialog#sourcePanel{width:min(570px,100%);max-width:100%} .backDesk
 html{scrollbar-gutter:auto}
 *{scrollbar-width:none !important}
 *::-webkit-scrollbar{width:0 !important;height:0 !important;display:none}
+
+/* 今日必做短名单限高：超出内部滚动，避免展开后把线索卡片顶到首屏之外 */
+.topList .topListBody{max-height:300px;overflow-y:auto}
