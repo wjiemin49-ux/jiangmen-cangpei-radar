@@ -1,0 +1,13 @@
+<!doctype html><html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>D3 · 回环真实服务入口联调</title>
+<link rel="stylesheet" href="./d2/entry.css">
+<link rel="stylesheet" href="./demo.css"><main>
+<div class="top"><div><h1 id="outer-title">团队工作台</h1><p class="muted">使用演示账号登录。认领和交接仅保存在独立样本库。</p></div><span>合成环境</span></div>
+<section class="auth"><form id="login-form" autocomplete="off">
+<label>合成账号<input name="username" required autocomplete="off"></label>
+<label>临时合成口令<input type="password" name="password" required autocomplete="off"></label>
+<button id="login" type="submit">登录合成环境</button>
+</form><button id="logout" type="button" hidden>退出会话</button><p id="auth-state" class="muted" role="status">尚未登录</p></section>
+<div id="entry-slot"></div>
+<div id="collab-slot" hidden></div></main><script type="module" src="./app.mjs"></script></html>
